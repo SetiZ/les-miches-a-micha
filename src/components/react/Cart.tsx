@@ -11,6 +11,7 @@ import {
   CgRemove,
 } from 'react-icons/cg';
 import { useToast } from '@/components/react/ToastProvider';
+import { addDays, isoDate, leadTimeDays, orderLoad } from '@/utils/orderRules';
 import { useCartStore } from '@/utils/store';
 import { TIME_SLOTS } from '@/utils/timeSlots';
 import 'react-day-picker/style.css';
@@ -37,6 +38,25 @@ const Cart = ({ isOpen, onClose }: CartProps) => {
   const dateBtnRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const showEmpty = !mounted || count() === 0;
+
+  const load = orderLoad(cart);
+  const leadDays = leadTimeDays(load);
+  const earliestIso = addDays(isoDate(new Date()), leadDays);
+  const earliest = new Date(`${earliestIso}T00:00:00`);
+
+  // A bigger cart can invalidate a date picked earlier.
+  useEffect(() => {
+    if (!selectedDate || isoDate(selectedDate) >= earliestIso) return;
+    setSelectedDate(undefined);
+    const earliestLabel = new Date(
+      `${earliestIso}T00:00:00`,
+    ).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+    toast({
+      title: 'Date retirée',
+      description: `Cette commande demande ${leadDays} jours de préparation. Choisissez une date à partir du ${earliestLabel}.`,
+      status: 'error',
+    });
+  }, [selectedDate, earliestIso, leadDays, toast]);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -154,9 +174,6 @@ const Cart = ({ isOpen, onClose }: CartProps) => {
       setIsLoading(false);
     }
   }
-
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
 
   return (
     <dialog
@@ -311,6 +328,18 @@ const Cart = ({ isOpen, onClose }: CartProps) => {
             minimum de 12h pour laisser au boulanger le temps de préparer votre
             commande !
           </p>
+          {leadDays > 1 && (
+            <p className="font-body text-sm text-ember-orange border border-ember-orange/40 p-3">
+              Commande importante : comptez au moins {leadDays} jours de
+              préparation. Première date possible :{' '}
+              {earliest.toLocaleDateString('fr-FR', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}
+              .
+            </p>
+          )}
           <label className="flex items-center gap-2 border border-iron-rim p-3">
             <CgCalendarDates className="text-iron-rim size-5 shrink-0" />
             <button
@@ -355,7 +384,7 @@ const Cart = ({ isOpen, onClose }: CartProps) => {
               selected={selectedDate}
               onSelect={setSelectedDate}
               locale={fr}
-              disabled={{ before: tomorrow }}
+              disabled={{ before: earliest }}
             />
           </div>
           <select
