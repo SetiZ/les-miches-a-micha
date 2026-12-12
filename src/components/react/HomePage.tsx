@@ -31,12 +31,12 @@ export default function HomePage({
               className="w-64 h-auto drop-shadow-[0_0_20px_rgba(212,175,55,0.4)] animate-pulse invert"
             />
           </div>
-          <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full border border-fired-gold/30 bg-fired-gold/10 status-pulse">
-            <span className="w-2 h-2 rounded-full bg-fired-gold shadow-[0_0_8px_#D4AF37]" />
-            <span className="font-label text-[10px] text-fired-gold tracking-widest uppercase font-bold">
-              Le fournil est FERME !
-            </span>
-          </div>
+<div className="inline-flex items-center gap-2 px-4 py-1 rounded-full border border-green-500/30 bg-green-500/10 status-pulse">
+  <span className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_8px_#22C55E]" />
+  <span className="font-label text-[10px] text-green-500 tracking-widest uppercase font-bold">
+    Le fournil est OUVERT !
+  </span>
+</div>
           <h1 className="font-headline text-hxl-mobile md:text-hxl text-aged-parchment ember-glow leading-none">
             Micro-fournil artisanal
           </h1>
