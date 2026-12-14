@@ -63,7 +63,9 @@ const ProductBox = ({
         <button
           type="button"
           className="forged-btn w-full py-2 font-label text-xs uppercase tracking-widest text-aged-parchment flex items-center justify-center gap-2"
-          onClick={() => handleAddToCart({ id, name: title, price: prix })}>
+          onClick={() =>
+            handleAddToCart({ id, name: title, price: prix, poids })
+          }>
           <CgAdd className="size-4" />
           Ajouter au panier
         </button>

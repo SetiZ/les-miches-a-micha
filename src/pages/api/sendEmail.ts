@@ -1,21 +1,27 @@
+import { randomUUID } from 'node:crypto';
 import { render } from '@react-email/render';
 import type { APIRoute } from 'astro';
-import nodemailer from 'nodemailer';
 import { createElement } from 'react';
 import {
   CustomerEmailTemplate,
   EmailTemplate,
 } from '../../components/react/EmailTemplate';
 import carte from '../../data/carte.json';
+import { BAKERY_EMAIL, mailConfigured, sendMail } from '../../utils/mailer';
+import {
+  earliestOrderDate,
+  isValidDate,
+  orderLoad,
+} from '../../utils/orderRules';
+import { signOrder } from '../../utils/orderToken';
 import { SITE_URL } from '../../utils/site';
+import { TIME_SLOTS } from '../../utils/timeSlots';
 
-const GMAIL_USER = process.env.GMAIL_USER || 'lesmichesamicha@gmail.com';
-const GMAIL_PASS = process.env.GMAIL_API_PASS;
-const BAKERY_EMAIL = process.env.BAKERY_EMAIL || 'lesmichesamicha@gmail.com';
+const ORDER_SECRET = process.env.ORDER_SECRET ?? import.meta.env.ORDER_SECRET;
 
 export const POST: APIRoute = async ({ request }) => {
-  if (!GMAIL_PASS) {
-    console.error('GMAIL_API_PASS is not set');
+  if (!mailConfigured || !ORDER_SECRET) {
+    console.error('Email service or ORDER_SECRET is not set');
     return new Response(
       JSON.stringify({ error: 'Email service misconfigured' }),
       {
@@ -24,17 +30,6 @@ export const POST: APIRoute = async ({ request }) => {
       },
     );
   }
-
-  const transporter = nodemailer.createTransport({
-    service: 'Gmail',
-    host: 'smtp.gmail.com',
-    secure: true,
-    port: 465,
-    auth: {
-      user: GMAIL_USER,
-      pass: GMAIL_PASS,
-    },
-  });
 
   try {
     const parsed = await request.json();
@@ -58,18 +53,27 @@ export const POST: APIRoute = async ({ request }) => {
           id: product.id,
           name: product.title,
           price: product.prix,
+          poids: typeof product.poids === 'number' ? product.poids : null,
           // shortcut: count clamped to 99, raise if a real order ever needs more
           count: Math.min(count, 99),
         },
       ];
     });
 
+    const slot =
+      typeof parsed.timeSlot === 'string' &&
+      TIME_SLOTS.some((option) => option.value === parsed.timeSlot)
+        ? String(parsed.timeSlot)
+        : null;
+
     if (
       !parsed.name ||
       typeof parsed.name !== 'string' ||
-      !parsed.date ||
+      typeof parsed.date !== 'string' ||
+      !isValidDate(parsed.date) ||
       typeof parsed.email !== 'string' ||
       !EMAIL_RE.test(parsed.email) ||
+      !slot ||
       trustedCart.length === 0 ||
       (parsed.deliveryMode === 'delivery' && !parsed.address)
     ) {
@@ -83,6 +87,24 @@ export const POST: APIRoute = async ({ request }) => {
     }
     const deliveryMode =
       parsed.deliveryMode === 'delivery' ? 'delivery' : 'pickup';
+
+    const load = orderLoad(trustedCart);
+    const earliest = earliestOrderDate(load);
+    if (parsed.date < earliest) {
+      const readable = new Date(`${earliest}T00:00:00`).toLocaleDateString(
+        'fr-FR',
+        { weekday: 'long', day: 'numeric', month: 'long' },
+      );
+      return new Response(
+        JSON.stringify({
+          error: `Cette date est trop proche pour la taille de votre commande. Première date possible : ${readable}.`,
+        }),
+        {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      );
+    }
 
     const total = trustedCart.reduce(
       (sum, item) => sum + item.price * item.count,
@@ -98,18 +120,39 @@ export const POST: APIRoute = async ({ request }) => {
       minute: '2-digit',
     });
 
+    const orderId = randomUUID();
+    const token = signOrder(
+      {
+        id: orderId,
+        name: parsed.name,
+        email: parsed.email,
+        date: parsed.date,
+        slot,
+        mode: deliveryMode,
+        total,
+        items: trustedCart.map(({ id, name, price, count }) => ({
+          id,
+          name,
+          price,
+          count,
+        })),
+      },
+      ORDER_SECRET,
+    );
+
     const emailHtml = await render(
       createElement(EmailTemplate, {
         name: parsed.name,
         phoneNumber: parsed.phoneNumber,
         email: parsed.email,
         date: parsed.date,
-        timeSlot: parsed.timeSlot,
+        timeSlot: slot,
         deliveryMode,
         address: parsed.address,
         comment: parsed.comment,
         total,
         cart: trustedCart,
+        decisionUrl: `${SITE_URL}/commande/${token}`,
       }),
     );
 
@@ -117,7 +160,7 @@ export const POST: APIRoute = async ({ request }) => {
       createElement(CustomerEmailTemplate, {
         name: parsed.name,
         date: parsed.date,
-        timeSlot: parsed.timeSlot,
+        timeSlot: slot,
         deliveryMode,
         total,
         cart: trustedCart,
@@ -125,22 +168,20 @@ export const POST: APIRoute = async ({ request }) => {
       }),
     );
 
-    await transporter.sendMail({
-      from: `Les Miches à Micha <${GMAIL_USER}>`,
+    await sendMail({
       to: [BAKERY_EMAIL],
       subject: `Commande du ${orderDate}`,
       html: emailHtml,
     });
 
-    await transporter.sendMail({
-      from: `Les Miches à Micha <${GMAIL_USER}>`,
+    await sendMail({
       to: [parsed.email],
-      subject: 'Confirmation de commande — Les Miches à Micha',
+      subject: 'Demande de commande — Les Miches à Micha',
       html: customerEmailHtml,
     });
 
     console.log('Order emails sent successfully');
-    return new Response(JSON.stringify({ id: 'sent' }), {
+    return new Response(JSON.stringify({ id: orderId }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });

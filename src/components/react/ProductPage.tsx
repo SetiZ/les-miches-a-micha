@@ -78,6 +78,7 @@ export default function ProductDetailPage({ id }: ProductPageProps) {
                       id: product.id,
                       name: product.title,
                       price: product.prix,
+                      poids: product.poids,
                     })
                   }>
                   <CgAdd className="size-4" />

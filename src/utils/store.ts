@@ -5,6 +5,7 @@ export type Product = {
   id: number;
   name: string;
   price: number;
+  poids?: number | null;
 };
 
 interface CartItem extends Product {

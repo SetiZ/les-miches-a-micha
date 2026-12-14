@@ -19,6 +19,7 @@ interface EmailTemplateProps {
   comment: string;
   total: number;
   cart: CartItem[];
+  decisionUrl?: string;
 }
 
 export const EmailTemplate: React.FC<Readonly<EmailTemplateProps>> = ({
@@ -32,6 +33,7 @@ export const EmailTemplate: React.FC<Readonly<EmailTemplateProps>> = ({
   comment,
   total,
   cart,
+  decisionUrl,
 }) => {
   const formattedDate = new Date(date).toLocaleDateString('fr-FR', {
     weekday: 'long',
@@ -91,6 +93,29 @@ export const EmailTemplate: React.FC<Readonly<EmailTemplateProps>> = ({
         </tbody>
       </table>
       <h2>Total : {total.toFixed(2)}€</h2>
+      {decisionUrl && (
+        <>
+          <p style={{ margin: '24px 0' }}>
+            <a
+              href={decisionUrl}
+              style={{
+                display: 'inline-block',
+                padding: '14px 24px',
+                background: '#d4af37',
+                color: '#1a1613',
+                fontSize: '18px',
+                fontWeight: 'bold',
+                textDecoration: 'none',
+                borderRadius: '4px',
+              }}>
+              Gérer la commande
+            </a>
+          </p>
+          <p>
+            <small>Ce lien est valable 14 jours.</small>
+          </p>
+        </>
+      )}
     </div>
   );
 };
@@ -117,12 +142,15 @@ export const CustomerEmailTemplate: React.FC<
 
   return (
     <div>
-      <h1>Confirmation de commande</h1>
+      <h1>Demande de commande reçue</h1>
       <p>Bonjour {name},</p>
-      <p>Nous avons bien reçu votre commande et nous vous en remercions !</p>
       <p>
-        Votre boulanger vous contactera rapidement pour confirmer le créneau de
-        livraison.
+        Nous avons bien reçu votre demande de commande et nous vous en
+        remercions !
+      </p>
+      <p>
+        Votre boulanger va l'étudier et vous recevrez un email pour confirmer le
+        créneau de livraison, ou vous proposer une autre date.
       </p>
       <h2>Récapitulatif de votre commande</h2>
       <p>
@@ -159,6 +187,69 @@ export const CustomerEmailTemplate: React.FC<
         de vos produits notamment. Des frais de livraison pourront être ajoutés
         le cas échéant.
       </p>
+      <p>
+        À très bientôt,
+        <br />
+        <strong>L&rsquo;équipe des Miches à Micha</strong>
+      </p>
+      <p>
+        <small>
+          <a href={siteUrl}>{siteUrl}</a>
+        </small>
+      </p>
+    </div>
+  );
+};
+
+interface OrderDecisionEmailProps {
+  name: string;
+  date: string;
+  timeSlot: string;
+  decision: 'accept' | 'refuse' | 'other';
+  note: string;
+  siteUrl: string;
+}
+
+const DECISION_TITLES = {
+  accept: 'Commande confirmée',
+  refuse: 'Commande non disponible',
+  other: 'Une proposition pour votre commande',
+} as const;
+
+export const OrderDecisionEmail: React.FC<
+  Readonly<OrderDecisionEmailProps>
+> = ({ name, date, timeSlot, decision, note, siteUrl }) => {
+  const formattedDate = new Date(date).toLocaleDateString('fr-FR', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+  const slot = TIME_SLOT_LABELS[timeSlot] || timeSlot;
+
+  const intro = {
+    accept: `Bonne nouvelle, votre commande est confirmée pour le ${formattedDate} — ${slot}.`,
+    refuse: `Nous sommes désolés, nous ne pouvons pas honorer votre commande du ${formattedDate} — ${slot}.`,
+    other: `Concernant votre commande du ${formattedDate} — ${slot}, voici notre proposition.`,
+  }[decision];
+
+  return (
+    <div>
+      <h1>{DECISION_TITLES[decision]}</h1>
+      <p>Bonjour {name},</p>
+      <p>{intro}</p>
+      {note && (
+        <>
+          <h2>Message de votre boulanger</h2>
+          <p>{note}</p>
+        </>
+      )}
+      {decision !== 'accept' && (
+        <p>
+          N'hésitez pas à nous répondre ou à nous appeler au 06 52 39 48 79 pour
+          convenir d'une nouvelle date.
+        </p>
+      )}
       <p>
         À très bientôt,
         <br />

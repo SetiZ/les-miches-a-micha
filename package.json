@@ -2,6 +2,7 @@
   "name": "les-miches-a-micha",
   "version": "2.0.2",
   "private": true,
+  "type": "module",
   "scripts": {
     "prebuild": "node scripts/generate-llms-txt.mjs",
     "dev": "astro dev",
@@ -9,6 +10,7 @@
     "lint:fix": "biome lint --write .",
     "format": "biome check --write .",
     "check": "astro check",
+    "test": "node --test src/utils/*.test.ts",
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro"

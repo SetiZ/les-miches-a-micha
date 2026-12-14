@@ -1,0 +1,176 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { mailConfigured } from '../../utils/mailer';
+import { notifyDecision } from '../../utils/notifyDecision';
+import { type Decision, verifyOrder } from '../../utils/orderToken';
+import { TIME_SLOT_LABELS } from '../../utils/timeSlots';
+
+const ORDER_SECRET = process.env.ORDER_SECRET ?? import.meta.env.ORDER_SECRET;
+const token = Astro.params.token ?? '';
+const order = ORDER_SECRET ? verifyOrder(token, ORDER_SECRET) : null;
+
+const DONE: Record<Decision, string> = {
+  accept: 'Commande acceptée. Le client a reçu le mail de confirmation.',
+  refuse: 'Commande refusée. Le client a été prévenu.',
+  other: 'Proposition envoyée. Le client a été prévenu.',
+};
+
+let sendError = '';
+
+if (order && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const decision = String(form.get('decision') ?? '');
+  if (decision === 'accept' || decision === 'refuse' || decision === 'other') {
+    const note = String(form.get('note') ?? '')
+      .trim()
+      .slice(0, 1000);
+    try {
+      await notifyDecision(order, decision, note);
+      return Astro.redirect(`/commande/${token}?fait=${decision}`, 303);
+    } catch (error) {
+      console.error('Failed to send decision email:', error);
+      sendError =
+        "L'email n'a pas pu être envoyé. Réessayez ou appelez le client directement.";
+    }
+  }
+}
+
+const faitParam = Astro.url.searchParams.get('fait');
+const done =
+  faitParam && Object.hasOwn(DONE, faitParam)
+    ? DONE[faitParam as Decision]
+    : null;
+
+const formattedDate = order
+  ? new Date(`${order.date}T00:00:00`).toLocaleDateString('fr-FR', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    })
+  : '';
+
+const total = order?.items.reduce(
+  (sum, item) => sum + item.price * item.count,
+  0,
+);
+---
+
+<Layout title="Gérer une commande">
+  <main class="min-h-screen pt-24 pb-12 px-margin-mobile md:px-margin-desktop flex justify-center">
+    <div class="w-full max-w-2xl">
+      <h1 class="font-headline text-hxl-mobile md:text-hxl text-fired-gold mb-6">
+        Gérer une commande
+      </h1>
+
+      {!ORDER_SECRET || !mailConfigured ? (
+        <p class="font-body text-ember-orange">
+          Configuration incomplète : ORDER_SECRET ou GMAIL_API_PASS n'est pas
+          défini.
+        </p>
+      ) : !order ? (
+        <div class="border border-iron-rim p-4 space-y-2">
+          <p class="font-headline text-hmd text-aged-parchment">
+            Lien invalide ou expiré
+          </p>
+          <p class="font-body text-sm text-aged-parchment/70">
+            Ce lien de commande n'est plus valable. Contactez directement le
+            client.
+          </p>
+        </div>
+      ) : (
+        <div class="space-y-6">
+          <div class="border border-iron-rim p-4 space-y-1">
+            <p class="font-body text-aged-parchment">
+              <strong>Client : </strong>
+              {order.name} — {order.email}
+            </p>
+            <p class="font-body text-aged-parchment">
+              <strong>Date : </strong>
+              {formattedDate} — {TIME_SLOT_LABELS[order.slot] || order.slot}
+            </p>
+            <p class="font-body text-aged-parchment">
+              <strong>Mode : </strong>
+              {order.mode === 'pickup' ? 'En magasin' : 'Livraison'}
+            </p>
+          </div>
+
+          <table class="w-full font-body text-sm text-aged-parchment">
+            <thead>
+              <tr class="border-b border-iron-rim text-left">
+                <th class="py-2">Produit</th>
+                <th class="py-2">Qté</th>
+                <th class="py-2 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {order.items.map((item) => (
+                <tr class="border-b border-iron-rim/50">
+                  <td class="py-2">{item.name}</td>
+                  <td class="py-2">{item.count}</td>
+                  <td class="py-2 text-right">
+                    {(item.price * item.count).toFixed(2)} €
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="font-headline text-hmd text-fired-gold text-right">
+            Total : {total?.toFixed(2)} €
+          </p>
+
+          {done ? (
+            <div class="border border-iron-rim p-4">
+              <p class="font-body text-aged-parchment">{done}</p>
+            </div>
+          ) : (
+            <form method="POST" class="space-y-4">
+              {sendError && (
+                <p class="font-body text-sm text-ember-orange border border-ember-orange/40 p-3">
+                  {sendError}
+                </p>
+              )}
+              <label class="block">
+                <span class="font-label text-label tracking-widest uppercase text-aged-parchment/70">
+                  Message au client (optionnel)
+                </span>
+                <textarea
+                  name="note"
+                  rows={4}
+                  placeholder="Trop de commandes ce jour-là, ingrédient indisponible, autre date possible..."
+                  class="mt-2 w-full bg-transparent border border-iron-rim p-3 text-aged-parchment outline-none font-body placeholder:text-aged-parchment/30 resize-none"
+                ></textarea>
+              </label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <button
+                  type="submit"
+                  name="decision"
+                  value="accept"
+                  class="forged-btn-primary py-3 font-label text-label tracking-widest uppercase"
+                >
+                  Accepter
+                </button>
+                <button
+                  type="submit"
+                  name="decision"
+                  value="other"
+                  class="forged-btn py-3 font-label text-label tracking-widest uppercase text-aged-parchment"
+                >
+                  Proposer
+                </button>
+                <button
+                  type="submit"
+                  name="decision"
+                  value="refuse"
+                  class="forged-btn py-3 font-label text-label tracking-widest uppercase text-ember-orange"
+                >
+                  Refuser
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  </main>
+</Layout>
