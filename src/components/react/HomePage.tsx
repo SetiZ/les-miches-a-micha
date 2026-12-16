@@ -66,6 +66,12 @@ export default function HomePage({
               className="forged-btn px-8 py-4 font-label text-label tracking-widest uppercase text-aged-parchment">
               CARTE SPECIALE FETES 2026
             </a>
+            <a
+              href="/epiphanie_2027.pdf"
+              download
+              className="forged-btn px-8 py-4 font-label text-label tracking-widest uppercase text-aged-parchment">
+              CARTE EPIPHANIE 2027
+            </a>
           </div>
         </div>
       </section>
